@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Task Reminder App - Interactive</title>
+  <style>
+    :root{
+      --bg:#f6f7fb;--card:#ffffff;--muted:#6b7280;--border:#e5e7eb;--primary:#6366f1;--primary-600:#5457e5;--success:#16a34a;--danger:#dc2626;--shadow:0 10px 20px rgba(0,0,0,.06)
+    }
+    .dark{--bg:#0f1220;--card:#151935;--muted:#9aa3b2;--border:#2a2f55;--primary:#8b93ff;--primary-600:#7a83ff;--shadow:0 10px 20px rgba(0,0,0,.4)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,Segoe UI,system-ui,-apple-system,Arial;background:var(--bg);color:#111}
+    .dark body{color:#e5e7eb}
+    .hidden{display:none!important}
+    header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border);background:var(--card);position:sticky;top:0;z-index:10}
+    .container{max-width:1100px;margin:18px auto;padding:0 12px}
+    .grid{display:grid;grid-template-columns:320px 1fr;gap:16px}
+    @media(max-width:900px){.grid{grid-template-columns:1fr}}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow)}
+    .p{padding:16px}
+    h1,h2,h3{margin:0 0 8px}
+    label{font-size:12px;color:var(--muted)}
+    input,textarea,select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:transparent;color:inherit;margin:6px 0 12px}
+    button{border:1px solid var(--border);background:#fff0;cursor:pointer;border-radius:10px;padding:8px 12px}
+    .btn{background:var(--primary);border-color:var(--primary);color:#fff}
+    .btn:hover{background:var(--primary-600)}
+    .btn-ghost{background:#fff0}
+    .row{display:flex;gap:8px;align-items:center}
+    .space{flex:1}
+    .tasks{display:grid;gap:12px}
+    .task{border:1px solid var(--border);border-radius:12px;padding:12px}
+    .task.completed{opacity:.6;text-decoration:line-through}
+    .badge{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);margin-right:6px}
+    .muted{color:var(--muted);font-size:12px}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+    .login{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center}
+    .toast{position:fixed;right:16px;bottom:16px;background:var(--card);border:1px solid var(--border);padding:12px 14px;border-radius:12px;box-shadow:var(--shadow)}
+  </style>
+</head>
+<body>
+  <div id="login" class="login">
+    <div class="card p" style="width:320px">
+      <h2>Welcome</h2>
+      <label>Username</label>
+      <input id="username" placeholder="Enter any name" />
+      <button class="btn" onclick="login()">Login</button>
+    </div>
+  </div>
+
+  <header>
+    <div class="row"><strong>🗂️ Task Reminder App - Interactive</strong></div>
+    <div class="row">
+      <button class="btn-ghost" onclick="toggleDark()">🌙</button>
+      <span id="hello" class="muted"></span>
+      <button onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="grid">
+      <aside class="card p">
+        <h3>Add Task</h3>
+        <label>Title</label>
+        <input id="tName" />
+        <label>Description</label>
+        <textarea id="tDesc" rows="3"></textarea>
+        <div class="row">
+          <div class="space">
+            <label>Due date</label>
+            <input id="tDate" type="date" required />
+          </div>
+          <div class="space">
+            <label>Time</label>
+            <input id="tTime" type="time" required />
+          </div>
+        </div>
+        <button class="btn" onclick="addTask()">+ Add</button>
+      </aside>
+
+      <main class="card p">
+        <div class="toolbar">
+          <input id="search" placeholder="Search…" oninput="render()" />
+          <select id="filter" onchange="render()">
+            <option value="all">All</option>
+            <option value="open">Open</option>
+            <option value="done">Completed</option>
+            <option value="due">Due soon</option>
+          </select>
+          <select id="sort" onchange="render()">
+            <option value="new">Newest</option>
+            <option value="date">Due date</option>
+          </select>
+          <div class="space"></div>
+          <span id="stats" class="muted"></span>
+        </div>
+        <div id="list" class="tasks" style="margin-top:10px"></div>
+      </main>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+<script>
+  let user = localStorage.getItem('user') || '';
+  let tasks = [];
+  let timers = new Map();
+
+  const key = () => `tasks_${user}`;
+
+  function login(){
+    const u = document.getElementById('username').value.trim();
+    if(!u) return alert('Enter username');
+    user = u; localStorage.setItem('user', user);
+    start();
+  }
+  function logout(){ localStorage.removeItem('user'); location.reload(); }
+  function start(){
+    document.getElementById('login').classList.add('hidden');
+    document.getElementById('hello').textContent = `Hi, ${user}`;
+    tasks = JSON.parse(localStorage.getItem(key())) || [];
+    scheduleAll();
+    render();
+  }
+  if(user) start();
+
+  function save(){ localStorage.setItem(key(), JSON.stringify(tasks)); }
+
+  function addTask(){
+    const name = tName.value.trim();
+    const date = tDate.value;
+    const time = tTime.value;
+    if(!name) return alert('Title required');
+    if(!date || !time) return alert('Due date and time are required');
+
+    const task = { id: Date.now(), name, desc:tDesc.value.trim(), date, time, completed:false, created:Date.now() };
+    tasks.unshift(task); save(); schedule(task); render();
+    tName.value=''; tDesc.value=''; tDate.value=''; tTime.value='';
+    toast('Task added');
+  }
+
+  function toggle(id){
+    const t = tasks.find(x=>x.id===id); if(!t) return; t.completed=!t.completed; save(); render();
+  }
+  function del(id){ tasks = tasks.filter(x=>x.id!==id); clearTimer(id); save(); render(); }
+
+  function edit(id){
+    const t = tasks.find(x=>x.id===id); if(!t) return;
+
+    const name = prompt('Edit title', t.name);
+    if(name === null) return;
+
+    const date = prompt('Edit due date (YYYY-MM-DD)', t.date);
+    if(date === null || !date) return alert('Due date is required');
+
+    const time = prompt('Edit time (HH:MM)', t.time);
+    if(time === null || !time) return alert('Time is required');
+
+    t.name = name.trim() || t.name;
+    t.date = date;
+    t.time = time;
+
+    save();
+    schedule(t);
+    render();
+  }
+
+  function dueTs(t){ if(!t.date) return null; const d = new Date(t.date + (t.time? 'T'+t.time: 'T09:00')); return d.getTime(); }
+
+  function schedule(t){
+    clearTimer(t.id);
+    const ts = dueTs(t); if(!ts) return;
+    const ms = ts - Date.now(); if(ms<=0) return;
+    const id = setTimeout(()=>notify(t), ms);
+    timers.set(t.id, id);
+  }
+  function scheduleAll(){ tasks.forEach(schedule); }
+  function clearTimer(id){ const tm = timers.get(id); if(tm){ clearTimeout(tm); timers.delete(id);} }
+
+  async function notify(t){
+    if('Notification' in window){
+      if(Notification.permission !== 'granted') await Notification.requestPermission();
+      if(Notification.permission === 'granted') new Notification('Task Reminder', { body: t.name });
+    }
+    toast(`Reminder: ${t.name}`);
+  }
+
+  function render(){
+    const q = search.value.toLowerCase();
+    const f = filter.value; const s = sort.value;
+    let list = tasks.filter(t=> (t.name+t.desc).toLowerCase().includes(q));
+    if(f==='open') list = list.filter(t=>!t.completed);
+    if(f==='done') list = list.filter(t=>t.completed);
+    if(f==='due') list = list.filter(t=>{ const ts=dueTs(t); return ts && ts-Date.now()< 1000*60*60*24*2 && ts>Date.now(); });
+    if(s==='date') list.sort((a,b)=> (dueTs(a)||Infinity) - (dueTs(b)||Infinity));
+    else list.sort((a,b)=> b.created-a.created);
+
+    stats.textContent = `${tasks.filter(t=>!t.completed).length} open • ${tasks.length} total`;
+    listEl = document.getElementById('list'); listEl.innerHTML='';
+    if(!list.length){ listEl.innerHTML = '<div class="muted">No tasks</div>'; return; }
+    list.forEach(t=>{
+      const el = document.createElement('div'); el.className = 'task ' + (t.completed?'completed':'');
+      const due = t.date? `${t.date}${t.time? ' '+t.time:''}` : 'No date';
+      el.innerHTML = `
+        <div class="row"><strong>${escapeHtml(t.name)}</strong><div class="space"></div>
+          <button onclick="toggle(${t.id})">✓</button>
+          <button onclick="edit(${t.id})">✎</button>
+          <button onclick="del(${t.id})">🗑</button>
+        </div>
+        <div class="muted">${escapeHtml(t.desc||'No description')}</div>
+        <div style="margin-top:6px"><span class="badge">Due: ${due}</span>${t.completed?'<span class="badge">Done</span>':''}</div>`;
+      listEl.appendChild(el);
+    });
+  }
+
+  function escapeHtml(s){ return s.replace(/[&<>\"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;' }[m])); }
+
+  function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'), 2500); }
+
+  function toggleDark(){ document.documentElement.classList.toggle('dark'); }
+</script>
+</body>
+</html>
